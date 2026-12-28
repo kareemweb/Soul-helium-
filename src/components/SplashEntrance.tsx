@@ -152,15 +152,15 @@ export default function SplashEntrance({ onComplete }: Props) {
           SOUL
         </motion.div>
 
-        {/* INTELLIGENCE BEYOND LIMITS + glowing horizon flare matching brand sheet */}
+        {/* A CALM, HELPFUL AI + glowing horizon flare matching brand sheet */}
         <motion.p
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.92, duration: 0.55, ease: EASE_SOUL }}
           className="mt-3 font-display text-[10px] uppercase text-lilac/85 sm:text-[12px]"
-          style={{ letterSpacing: "0.42em", marginRight: "-0.42em" }}
+          style={{ letterSpacing: "0.34em", marginRight: "-0.34em" }}
         >
-          Intelligence Beyond Limits
+          A Calm, Helpful AI
         </motion.p>
 
         <motion.div

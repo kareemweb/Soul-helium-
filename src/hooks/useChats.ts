@@ -13,7 +13,7 @@ import {
 } from "firebase/firestore";
 import type { User } from "firebase/auth";
 import type { Attachment, Chat, Message, Settings, Status } from "../lib/types";
-import { SOUL_HELIUM } from "../lib/models";
+import { SOUL_HEART } from "../lib/models";
 import { generateReply } from "../lib/llm";
 import { loadActive, loadChats, saveActive, saveChats } from "../lib/storage";
 import { OperationType, db, handleFirestoreError } from "../lib/firebase";
@@ -187,7 +187,7 @@ export function useChats(settings: Settings, user: User | null, authReady: boole
       try {
         await generateReply({
           messages: history.map(formatMessageForLLM),
-          model: SOUL_HELIUM,
+          model: SOUL_HEART,
           settings: settingsRef.current,
           signal: ctrl.signal,
           onToken: (chunk) => {
@@ -211,7 +211,7 @@ export function useChats(settings: Settings, user: User | null, authReady: boole
           },
         });
         if (!accumulated.trim() && !ctrl.signal.aborted) {
-          finalError = "SOUL Helium returned an empty response. Please try again.";
+          finalError = "SOUL Heart returned an empty response. Please try again.";
           if (!currentUser) {
             patchGuestMessage(chatId, assistantId, (m) => ({ ...m, error: finalError }));
           }

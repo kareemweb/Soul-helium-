@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, FileText, Mic, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, Mic, Square } from "lucide-react";
 import type { Attachment } from "../lib/types";
 import { cn } from "../utils/cn";
 
@@ -10,6 +10,7 @@ export interface ComposerHandle {
 
 interface Props {
   generating: boolean;
+  isEmpty?: boolean;
   onSend: (text: string, attachments: Attachment[]) => boolean | void;
   onStop: () => void;
   handleRef?: Ref<ComposerHandle>;
@@ -25,29 +26,68 @@ interface Ripple {
   y: number;
 }
 
-const TEXT_EXT = /\.(txt|md|markdown|json|csv|tsv|js|jsx|ts|tsx|py|html|css|xml|yml|yaml|sh|sql|rs|go|java|c|cpp|h|rb|php|log|toml|ini)$/i;
-const MAX_TEXT = 60_000;
+const PROMPT_HINTS = [
+  "Ask anything — I'm here to help…",
+  "Explain quantum computing simply",
+  "Write a Python function that counts word frequency",
+  "Plan a calm 3-day trip to Kyoto",
+  "Brainstorm names for a new product",
+];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const SpeechRec: any = typeof window !== "undefined" ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : undefined;
 
-function formatSize(n: number) {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+function useTypingPlaceholder(active: boolean, prompts: string[]): { text: string; fullPrompt: string } {
+  const [promptIndex, setPromptIndex] = useState(0);
+  const [charCount, setCharCount] = useState(0);
+  const [deleting, setDeleting] = useState(false);
+
+  const reducedMotion =
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const fullPrompt = prompts[promptIndex] ?? prompts[0];
+
+  useEffect(() => {
+    if (!active || reducedMotion) return;
+
+    let timer: ReturnType<typeof setTimeout>;
+    if (!deleting && charCount < fullPrompt.length) {
+      timer = setTimeout(() => setCharCount((c) => c + 1), 38);
+    } else if (!deleting && charCount === fullPrompt.length) {
+      timer = setTimeout(() => setDeleting(true), 2200);
+    } else if (deleting && charCount > 0) {
+      timer = setTimeout(() => setCharCount((c) => c - 1), 18);
+    } else {
+      timer = setTimeout(() => {
+        setDeleting(false);
+        setPromptIndex((i) => (i + 1) % prompts.length);
+      }, 240);
+    }
+
+    return () => clearTimeout(timer);
+  }, [active, reducedMotion, deleting, charCount, fullPrompt, prompts.length]);
+
+  if (reducedMotion || !active) {
+    return { text: prompts[0], fullPrompt: prompts[0] };
+  }
+
+  return {
+    text: fullPrompt.slice(0, charCount),
+    fullPrompt,
+  };
 }
 
-export default function Composer({ generating, onSend, onStop, handleRef }: Props) {
+export default function Composer({ generating, isEmpty = false, onSend, onStop, handleRef }: Props) {
   const [value, setValue] = useState("");
-  const [files, setFiles] = useState<Attachment[]>([]);
   const [listening, setListening] = useState(false);
   const [bursts, setBursts] = useState<Burst[]>([]);
   const [ripples, setRipples] = useState<Ripple[]>([]);
   const taRef = useRef<HTMLTextAreaElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const recRef = useRef<{ stop: () => void } | null>(null);
   const baseRef = useRef("");
   const uid = useRef(0);
+
+  const { text: typingHint, fullPrompt } = useTypingPlaceholder(isEmpty && !value && !listening, PROMPT_HINTS);
 
   useImperativeHandle(handleRef, () => ({ focus: () => taRef.current?.focus() }), []);
 
@@ -61,7 +101,7 @@ export default function Composer({ generating, onSend, onStop, handleRef }: Prop
 
   useEffect(() => () => recRef.current?.stop(), []);
 
-  const canSend = (value.trim().length > 0 || files.length > 0) && !generating;
+  const canSend = value.trim().length > 0 && !generating;
 
   const fireEffects = (e: React.MouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -90,12 +130,11 @@ export default function Composer({ generating, onSend, onStop, handleRef }: Prop
 
   const submit = useCallback(() => {
     if (!canSend) return;
-    const accepted = onSend(value.trim(), files);
+    const accepted = onSend(value.trim(), []);
     if (accepted === false) return;
     setValue("");
-    setFiles([]);
     recRef.current?.stop();
-  }, [canSend, onSend, value, files]);
+  }, [canSend, onSend, value]);
 
   const onActionClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (generating) return onStop();
@@ -105,6 +144,11 @@ export default function Composer({ generating, onSend, onStop, handleRef }: Prop
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Tab" && !value && isEmpty && !listening && fullPrompt !== PROMPT_HINTS[0]) {
+      e.preventDefault();
+      setValue(fullPrompt);
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       if (!canSend) return;
@@ -114,26 +158,6 @@ export default function Composer({ generating, onSend, onStop, handleRef }: Prop
       }
       submit();
     }
-  };
-
-  const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const list = Array.from(e.target.files ?? []).slice(0, 5);
-    e.target.value = "";
-    const out: Attachment[] = [];
-    for (const f of list) {
-      const isText = f.type.startsWith("text/") || TEXT_EXT.test(f.name);
-      let text: string | undefined;
-      if (isText && f.size <= MAX_TEXT * 2) {
-        try {
-          text = (await f.text()).slice(0, MAX_TEXT);
-        } catch {
-          /* unreadable */
-        }
-      }
-      out.push({ id: `${Date.now()}-${f.name}-${Math.random()}`, name: f.name, size: f.size, text });
-    }
-    setFiles((p) => [...p, ...out].slice(0, 5));
-    taRef.current?.focus();
   };
 
   const toggleMic = () => {
@@ -175,58 +199,15 @@ export default function Composer({ generating, onSend, onStop, handleRef }: Prop
           "focus-within:border-lilac/60 focus-within:shadow-[0_0_0_1px_rgba(184,155,255,0.35),0_0_38px_2px_rgba(138,92,246,0.4),0_20px_60px_-20px_rgba(107,139,255,0.5)]",
         )}
       >
-        <AnimatePresence initial={false}>
-          {files.length > 0 && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25, ease: "easeOut" }}
-              className="overflow-hidden"
-            >
-              <ul className="flex flex-wrap gap-2 px-4 pt-3">
-                {files.map((f) => (
-                  <li
-                    key={f.id}
-                    className="flex max-w-full items-center gap-2 rounded-xl border border-soul/25 bg-soul/10 py-1.5 pl-2.5 pr-1.5 text-xs text-white/80"
-                  >
-                    <FileText size={14} className="shrink-0 text-lilac" />
-                    <span className="truncate max-w-[160px]">{f.name}</span>
-                    <span className="text-white/40">{formatSize(f.size)}</span>
-                    <button
-                      aria-label={`Remove ${f.name}`}
-                      onClick={() => setFiles((p) => p.filter((x) => x.id !== f.id))}
-                      className="grid h-5 w-5 place-items-center rounded-md text-white/50 hover:bg-white/10 hover:text-white"
-                    >
-                      <X size={12} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <div className="flex items-end gap-1.5 p-2.5">
-          <input ref={fileRef} type="file" multiple hidden onChange={onPick} aria-hidden tabIndex={-1} />
-          <button
-            type="button"
-            aria-label="Attach files"
-            title="Attach files"
-            onClick={() => fileRef.current?.click()}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-white/55 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-soul/20 hover:text-white hover:shadow-[0_8px_20px_-8px_rgba(138,92,246,0.8)]"
-          >
-            <Paperclip size={20} />
-          </button>
-
+        <div className="flex items-end gap-1.5 py-2.5 pl-5 pr-2.5">
           <textarea
             ref={taRef}
             rows={1}
             value={value}
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder={listening ? "Listening…" : "Message SOUL…"}
-            aria-label="Message SOUL"
+            placeholder={listening ? "Listening…" : isEmpty ? typingHint || "Ask anything…" : "Ask anything, I'm here to help…"}
+            aria-label="Ask anything"
             className="max-h-[200px] min-h-[44px] flex-1 resize-none bg-transparent py-[10px] text-[15.5px] leading-[24px] text-white placeholder:text-white/35 focus:outline-none"
           />
 

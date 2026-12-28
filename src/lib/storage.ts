@@ -1,5 +1,5 @@
 import type { Chat, Settings } from "./types";
-import { DEFAULT_MODEL_ID, DEFAULT_SETTINGS } from "./models";
+import { DEFAULT_MODEL_ID, DEFAULT_SETTINGS, migrateSystemPrompt } from "./models";
 import { sanitizeSettings } from "./chatUtils";
 
 const CHATS_KEY = "soul.chats.v1";
@@ -35,8 +35,13 @@ export const saveChats = (chats: Chat[]) => write(CHATS_KEY, chats);
 export const loadActive = (): string | null => read<string | null>(ACTIVE_KEY, null);
 export const saveActive = (id: string | null) => write(ACTIVE_KEY, id);
 
-export const loadSettings = (): Settings =>
-  sanitizeSettings(read<Partial<Settings>>(SETTINGS_KEY, {}), DEFAULT_SETTINGS);
+export const loadSettings = (): Settings => {
+  const loaded = sanitizeSettings(read<Partial<Settings>>(SETTINGS_KEY, {}), DEFAULT_SETTINGS);
+  return {
+    ...loaded,
+    systemPrompt: migrateSystemPrompt(loaded.systemPrompt),
+  };
+};
 export const saveSettings = (s: Settings) => write(SETTINGS_KEY, sanitizeSettings(s, DEFAULT_SETTINGS));
 
 export const loadModel = (): string => DEFAULT_MODEL_ID;

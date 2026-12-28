@@ -231,7 +231,7 @@ export default function App() {
                     transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
                     className="absolute inset-0 overflow-y-auto"
                   >
-                    <EmptyState onPick={(text) => void handleSend(text)} name={user?.displayName || settings.displayName} />
+                    <EmptyState name={user?.displayName || settings.displayName} />
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -272,7 +272,7 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            <Composer handleRef={composer} generating={status !== "idle"} onSend={handleSend} onStop={stop} />
+            <Composer handleRef={composer} generating={status !== "idle"} isEmpty={!active} onSend={handleSend} onStop={stop} />
           </main>
         </div>
 

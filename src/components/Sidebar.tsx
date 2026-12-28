@@ -289,7 +289,7 @@ function SidebarContent(props: Props & { showClose: boolean }) {
             <p className="truncate text-sm font-medium text-white">{displayName}</p>
             <p className="flex items-center gap-1.5 text-xs text-white/40">
               <span className={cn("h-1.5 w-1.5 rounded-full", user ? "bg-emerald-400" : "bg-lilac")} />
-              <span className="truncate">{user ? user.email || "Synced with Google" : "SOUL Helium"}</span>
+              <span className="truncate">{user ? user.email || "Synced with Google" : "SOUL Heart"}</span>
             </p>
           </div>
           {user && (

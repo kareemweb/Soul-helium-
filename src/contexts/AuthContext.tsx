@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { OperationType, auth, db, googleProvider, handleFirestoreError } from "../lib/firebase";
-import { DEFAULT_SETTINGS } from "../lib/models";
+import { DEFAULT_SETTINGS, migrateSystemPrompt } from "../lib/models";
 import { sanitizeDisplayName, sanitizeSystemPrompt } from "../lib/chatUtils";
 import type { Settings } from "../lib/types";
 
@@ -37,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       const path = `users/${nextUser.uid}`;
+      let op: OperationType = OperationType.GET;
       try {
         const ref = doc(db, "users", nextUser.uid);
         const snap = await getDoc(ref);
@@ -44,9 +45,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const data = snap.data() as Partial<Settings>;
           setProfileSettings({
             displayName: sanitizeDisplayName(data.displayName || nextUser.displayName),
-            systemPrompt: sanitizeSystemPrompt(data.systemPrompt, DEFAULT_SETTINGS.systemPrompt),
+            systemPrompt: sanitizeSystemPrompt(migrateSystemPrompt(data.systemPrompt), DEFAULT_SETTINGS.systemPrompt),
           });
         } else {
+          op = OperationType.CREATE;
           const displayName = sanitizeDisplayName(nextUser.displayName || nextUser.email?.split("@")[0]);
           const initial: Record<string, unknown> = {
             uid: nextUser.uid,
@@ -69,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch (err) {
         try {
-          handleFirestoreError(err, OperationType.GET, path);
+          handleFirestoreError(err, op, path);
         } catch (wrapped) {
           setAuthError(wrapped instanceof Error ? wrapped.message : "Failed to load user profile.");
         }
@@ -91,6 +93,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // user dismissed popup cleanly
       } else if (code === "auth/popup-blocked") {
         setAuthError("Sign-in popup was blocked by your browser. Please allow popups and try again.");
+      } else if (code === "auth/unauthorized-domain") {
+        setAuthError(
+          `This domain (${window.location.hostname}) is not authorized for Google Sign-In. Add it in Firebase Console > Authentication > Settings > Authorized domains.`,
+        );
+      } else if (code === "auth/operation-not-allowed") {
+        setAuthError("Google Sign-In is not enabled yet in Firebase Authentication. Enable the Google provider in Firebase Console.");
+      } else if (code === "auth/network-request-failed") {
+        setAuthError("Network error while signing in. Please check your connection and try again.");
       } else {
         setAuthError(err instanceof Error ? err.message : "Google Sign-In failed.");
       }

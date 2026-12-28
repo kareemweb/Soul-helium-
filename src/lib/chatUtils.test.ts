@@ -13,15 +13,15 @@ import {
   truncateErrorMessage,
   truncateMessageContent,
 } from "./chatUtils";
-import { DEFAULT_MODEL_ID, MODELS, SOUL_HELIUM } from "./models";
+import { DEFAULT_MODEL_ID, MODELS, SOUL_HEART } from "./models";
 
-test("MODELS exposes only SOUL Helium", () => {
+test("MODELS exposes only SOUL Heart", () => {
   assert.equal(MODELS.length, 1);
-  assert.equal(MODELS[0].id, "soul-helium");
-  assert.equal(MODELS[0].name, "SOUL Helium");
-  assert.equal(MODELS[0].description, "SOUL · Helium");
-  assert.equal(MODELS[0].apiModel, "helium");
-  assert.equal(DEFAULT_MODEL_ID, SOUL_HELIUM.id);
+  assert.equal(MODELS[0].id, "soul-heart");
+  assert.equal(MODELS[0].name, "SOUL Heart");
+  assert.equal(MODELS[0].description, "SOUL · Heart");
+  assert.equal(MODELS[0].apiModel, "heart");
+  assert.equal(DEFAULT_MODEL_ID, SOUL_HEART.id);
 });
 
 test("createId generates valid Firestore IDs matching blueprint pattern", () => {

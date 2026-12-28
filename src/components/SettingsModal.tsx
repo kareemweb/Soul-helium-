@@ -4,7 +4,7 @@ import { Download, LogOut, Sparkles, Trash2, X } from "lucide-react";
 import type { User } from "firebase/auth";
 import type { Settings } from "../lib/types";
 import { LIMITS, sanitizeDisplayName, sanitizeSystemPrompt } from "../lib/chatUtils";
-import { DEFAULT_SETTINGS, SOUL_HELIUM } from "../lib/models";
+import { DEFAULT_SETTINGS, SOUL_HEART } from "../lib/models";
 import { usePWAInstall } from "../hooks/usePWAInstall";
 import GoogleIcon from "./GoogleIcon";
 import { cn } from "../utils/cn";
@@ -145,8 +145,8 @@ export default function SettingsModal({
             <div className="flex items-center gap-3">
               <Sparkles size={18} className="shrink-0 text-lilac" />
               <div>
-                <p className="font-display text-xs uppercase tracking-[0.18em] text-white">{SOUL_HELIUM.name}</p>
-                <p className="text-xs text-white/50">{SOUL_HELIUM.description}</p>
+                <p className="font-display text-xs uppercase tracking-[0.18em] text-white">{SOUL_HEART.name}</p>
+                <p className="text-xs text-white/50">{SOUL_HEART.description}</p>
               </div>
             </div>
             <span className="rounded-xl border border-lilac/30 bg-soul/20 px-2.5 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-lilac">

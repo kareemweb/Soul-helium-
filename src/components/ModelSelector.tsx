@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Sparkles } from "lucide-react";
-import { SOUL_HELIUM } from "../lib/models";
+import { SOUL_HEART } from "../lib/models";
 
 export default function ModelSelector() {
   const [open, setOpen] = useState(false);
@@ -29,14 +29,14 @@ export default function ModelSelector() {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        aria-label={`Active model: ${SOUL_HELIUM.name}`}
+        aria-label={`Active model: ${SOUL_HEART.name}`}
         className="glass hover-lift flex h-10 items-center gap-2 rounded-2xl px-3.5 text-sm text-white/90"
       >
         <span className="relative flex h-2 w-2">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-soul/70" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-lilac" />
         </span>
-        <span className="font-display text-[11px] uppercase tracking-[0.18em]">{SOUL_HELIUM.name}</span>
+        <span className="font-display text-[11px] uppercase tracking-[0.18em]">{SOUL_HEART.name}</span>
       </button>
 
       <AnimatePresence>
@@ -53,8 +53,8 @@ export default function ModelSelector() {
             <div className="flex items-center gap-3 rounded-2xl bg-soul/20 px-3 py-2.5 text-left">
               <Sparkles size={16} className="shrink-0 text-lilac" />
               <div className="min-w-0 flex-1">
-                <p className="font-display text-[11px] uppercase tracking-[0.18em] text-white">{SOUL_HELIUM.name}</p>
-                <p className="mt-0.5 text-xs text-white/55">{SOUL_HELIUM.description}</p>
+                <p className="font-display text-[11px] uppercase tracking-[0.18em] text-white">{SOUL_HEART.name}</p>
+                <p className="mt-0.5 text-xs text-white/55">{SOUL_HEART.description}</p>
               </div>
               <Check size={16} className="shrink-0 text-lilac" />
             </div>

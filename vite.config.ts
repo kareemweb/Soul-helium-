@@ -29,7 +29,7 @@ export default defineConfig({
         id: "/",
         name: "Soul",
         short_name: "Soul",
-        description: "SOUL — Intelligence Beyond Limits.",
+        description: "SOUL — A Calm, Helpful AI.",
         theme_color: "#0A0A0F",
         background_color: "#0A0A0F",
         display: "standalone",

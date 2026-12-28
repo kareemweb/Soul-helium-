@@ -1,6 +1,6 @@
 {
   "name": "SOUL",
-  "description": "SOUL — Intelligence Beyond Limits. A calm, living AI companion.",
+  "description": "SOUL — A Calm, Helpful AI.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

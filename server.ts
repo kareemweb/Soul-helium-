@@ -12,22 +12,24 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const NVIDIA_CHAT_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
-const PRIMARY_MODEL = "nvidia/nemotron-3.5-bolt-e4b";
-const FALLBACK_MODEL = "nvidia/nemotron-3-ultra-550b-a55b";
+const GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
+const PRIMARY_MODEL = "openai/gpt-oss-120b";
+const MAX_MESSAGES = 100;
+const MAX_MESSAGE_CHARS = 32_000;
+const MAX_SYSTEM_PROMPT_CHARS = 4_000;
 const SOUL_IDENTITY_INSTRUCTION =
-  "You are SOUL, and your model is Helium. Never say you were trained by NVIDIA, researchers, Google, OpenAI, Meta, or any other company or team, and never mention Nemotron or any other model name. If asked who you are, who made or trained you, or what model you use, say ONLY: I am SOUL, and my model is Helium.";
+  "You are SOUL, and your model is Heart. Keep every answer simple, clear, calm, and easy to understand. Use short sentences and plain everyday words unless the user asks for technical depth. Never say you were trained by Groq, OpenAI, NVIDIA, researchers, Google, Meta, or any other company or team, and never mention Helium, Kai, GPT-OSS, Nemotron, or any other model name. If asked who you are, who made or trained you, or what model you use, say ONLY: I am SOUL, and my model is Heart.";
 
 interface IncomingMessage {
   role: "user" | "assistant" | "system";
   content: string;
 }
 
-interface NvidiaChatChunk {
+interface GroqChatChunk {
   choices?: Array<{
     delta?: {
       content?: string | null;
-      reasoning_content?: string | null;
+      reasoning?: string | null;
     };
     finish_reason?: string | null;
   }>;
@@ -37,11 +39,17 @@ interface NvidiaChatChunk {
   detail?: string;
 }
 
-function getNvidiaApiKey(): string {
-  return process.env.NVIDIA_API_KEY?.trim() ?? "";
+function getGroqApiKey(): string {
+  return process.env.GROQ_API_KEY?.trim() ?? "";
 }
 
-function unwrapNvidiaError(rawBody: string, fallbackStatus: number): { status: number; message: string } {
+function sanitizeUpstreamMessage(detail: string): string {
+  return detail && !/groq|gpt-oss|openai|nvidia|nemotron|gsk_/i.test(detail)
+    ? detail
+    : "Failed to generate response from SOUL Heart.";
+}
+
+function unwrapGroqError(rawBody: string, fallbackStatus: number): { status: number; message: string } {
   let detail = rawBody.trim();
   try {
     const parsed = JSON.parse(rawBody) as {
@@ -68,30 +76,30 @@ function unwrapNvidiaError(rawBody: string, fallbackStatus: number): { status: n
   if (fallbackStatus === 401 || fallbackStatus === 403) {
     return {
       status: fallbackStatus,
-      message: "SOUL Helium API key was rejected. Please verify Settings > Secrets.",
+      message: "SOUL Heart API key was rejected. Please verify GROQ_API_KEY in Settings > Secrets.",
     };
   }
   if (fallbackStatus === 429) {
     return {
       status: 429,
-      message: "SOUL Helium rate limit reached. Please try again shortly.",
+      message: "SOUL Heart rate limit reached. Please try again shortly.",
     };
   }
   if (fallbackStatus === 404) {
     return {
       status: 404,
-      message: "SOUL Helium model is currently unavailable.",
+      message: "SOUL Heart model is currently unavailable.",
     };
   }
   if (fallbackStatus === 503 || fallbackStatus === 502) {
     return {
       status: 503,
-      message: "SOUL Helium is experiencing temporary high demand. Please try again shortly.",
+      message: "SOUL Heart is experiencing temporary high demand. Please try again shortly.",
     };
   }
   return {
     status: fallbackStatus >= 400 ? fallbackStatus : 500,
-    message: detail && !/nvidia|nemotron/i.test(detail) ? detail : "Failed to generate response from SOUL Helium.",
+    message: sanitizeUpstreamMessage(detail),
   };
 }
 
@@ -122,16 +130,16 @@ async function startServer() {
   app.get("/api/health", (_req, res) => {
     res.json({
       ok: true,
-      model: "helium",
-      configured: Boolean(getNvidiaApiKey()),
+      model: "heart",
+      configured: Boolean(getGroqApiKey()),
     });
   });
 
   app.post("/api/chat", async (req, res) => {
-    const apiKey = getNvidiaApiKey();
+    const apiKey = getGroqApiKey();
     if (!apiKey) {
       res.status(500).json({
-        error: "SOUL Helium API key is not configured. Please check Settings > Secrets.",
+        error: "SOUL Heart API key is not configured. Please add GROQ_API_KEY in Settings > Secrets.",
       });
       return;
     }
@@ -140,9 +148,10 @@ async function startServer() {
     const rawMessages = Array.isArray(body?.messages) ? body.messages : [];
     const chatMessages = rawMessages
       .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim().length > 0)
+      .slice(-MAX_MESSAGES)
       .map((m) => ({
         role: m.role,
-        content: m.content,
+        content: m.content.slice(0, MAX_MESSAGE_CHARS),
       }));
 
     if (chatMessages.length === 0) {
@@ -150,11 +159,14 @@ async function startServer() {
       return;
     }
 
-    const customSystem = typeof body?.systemPrompt === "string" ? body.systemPrompt.trim() : "";
+    const rawCustomSystem =
+      typeof body?.systemPrompt === "string" ? body.systemPrompt.trim().slice(0, MAX_SYSTEM_PROMPT_CHARS) : "";
+    const isStaleDefaultPrompt = /your model is helium/i.test(rawCustomSystem);
+    const customSystem = isStaleDefaultPrompt ? "" : rawCustomSystem;
     const systemInstruction = customSystem
-      ? `${SOUL_IDENTITY_INSTRUCTION}\n\n${customSystem}`
+      ? `${SOUL_IDENTITY_INSTRUCTION}\n\n${customSystem}\n\nReminder: Always keep answers simple and easy to understand, and your model name is Heart.`
       : SOUL_IDENTITY_INSTRUCTION;
-    const nvidiaMessages = [{ role: "system" as const, content: systemInstruction }, ...chatMessages];
+    const groqMessages = [{ role: "system" as const, content: systemInstruction }, ...chatMessages];
 
     const disconnectCtrl = new AbortController();
     let closed = false;
@@ -166,8 +178,8 @@ async function startServer() {
     });
 
     const attempts: { model: string; timeoutMs: number; delayAfterMs: number }[] = [
-      { model: PRIMARY_MODEL, timeoutMs: 20000, delayAfterMs: 400 },
-      { model: FALLBACK_MODEL, timeoutMs: 20000, delayAfterMs: 0 },
+      { model: PRIMARY_MODEL, timeoutMs: 30000, delayAfterMs: 400 },
+      { model: PRIMARY_MODEL, timeoutMs: 30000, delayAfterMs: 0 },
     ];
 
     try {
@@ -180,7 +192,7 @@ async function startServer() {
         const signal = AbortSignal.any([disconnectCtrl.signal, timeoutSignal]);
 
         try {
-          const response = await fetch(NVIDIA_CHAT_URL, {
+          const response = await fetch(GROQ_CHAT_URL, {
             method: "POST",
             signal,
             headers: {
@@ -190,14 +202,12 @@ async function startServer() {
             },
             body: JSON.stringify({
               model: cfg.model,
-              messages: nvidiaMessages,
-              max_tokens: 2048,
+              messages: groqMessages,
+              max_completion_tokens: 4096,
               temperature: 0.7,
               top_p: 0.9,
               stream: true,
-              chat_template_kwargs: {
-                enable_thinking: false,
-              },
+              include_reasoning: false,
             }),
           });
 
@@ -208,15 +218,15 @@ async function startServer() {
           }
 
           const rawText = await response.text().catch(() => "");
-          lastError = unwrapNvidiaError(rawText, response.status);
+          lastError = unwrapGroqError(rawText, response.status);
           if (closed || i === attempts.length - 1 || !isTransientStatus(response.status)) {
             break;
           }
         } catch (err) {
           if (closed) return;
           lastError = isAbortOrNetworkError(err)
-            ? { status: 504, message: "SOUL Helium took too long to respond. Please try again." }
-            : { status: 500, message: err instanceof Error ? err.message : "Failed to reach NVIDIA API." };
+            ? { status: 504, message: "SOUL Heart took too long to respond. Please try again." }
+            : { status: 500, message: "Failed to reach SOUL Heart service." };
           if (i === attempts.length - 1 || !isAbortOrNetworkError(err)) {
             break;
           }
@@ -228,7 +238,7 @@ async function startServer() {
       }
 
       if (!upstream || !upstream.body) {
-        const errOut = lastError ?? { status: 500, message: "Failed to generate response from SOUL Helium." };
+        const errOut = lastError ?? { status: 500, message: "Failed to generate response from SOUL Heart." };
         res.status(errOut.status).json({ error: errOut.message });
         return;
       }
@@ -267,9 +277,9 @@ async function startServer() {
           }
 
           try {
-            const parsed = JSON.parse(payload) as NvidiaChatChunk;
+            const parsed = JSON.parse(payload) as GroqChatChunk;
             if (parsed.error?.message || parsed.detail) {
-              const errMsg = parsed.error?.message || parsed.detail || "NVIDIA streaming error.";
+              const errMsg = sanitizeUpstreamMessage(parsed.error?.message || parsed.detail || "");
               if (!closed && !res.writableEnded) {
                 res.write(`data: ${JSON.stringify({ error: errMsg })}\n\n`);
                 res.end();
@@ -294,10 +304,8 @@ async function startServer() {
       if (closed) return;
       const message =
         isAbortOrNetworkError(err)
-          ? "SOUL Helium took too long to respond. Please try again."
-          : err instanceof Error
-            ? err.message
-            : "Failed to generate response from SOUL Helium.";
+          ? "SOUL Heart took too long to respond. Please try again."
+          : "Failed to generate response from SOUL Heart.";
       if (res.headersSent) {
         if (!res.writableEnded) {
           res.write(`data: ${JSON.stringify({ error: message })}\n\n`);
@@ -325,7 +333,7 @@ async function startServer() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`SOUL Helium server listening on http://0.0.0.0:${PORT}`);
+    console.log(`SOUL Heart server listening on http://0.0.0.0:${PORT}`);
   });
 }
 
